@@ -283,7 +283,7 @@ app.get("/api/basic-app/search", verifyApiKey, async (req, res) => {
 
   if (!q) return res.json({ found: false, data: [] });
 
-  const { data, error } = await supabase.rpc("search_basic_app_knowledge", {
+  const { data, error } = await supabase.rpc("search_basic_knowledge", {
     kata_kunci: q,
     filter_role: role,
   });
@@ -309,7 +309,7 @@ app.get("/api/basic-app/search", verifyApiKey, async (req, res) => {
  */
 app.get("/api/basic-app", verifyApiKey, async (req, res) => {
   const { data, error } = await supabase
-    .from("basic_app_knowledge")
+    .from("basic_knowledge")
     .select("*")
     .order("id", { ascending: true });
 
@@ -357,7 +357,7 @@ app.post("/api/basic-app", verifyApiKey, async (req, res) => {
   }
 
   const { data, error } = await supabase
-    .from("basic_app_knowledge")
+    .from("basic_knowledge")
     .insert([
       {
         role: role || "Semua",
@@ -414,7 +414,7 @@ app.put("/api/basic-app/:id", verifyApiKey, async (req, res) => {
   const { role, doc_type, title, content, keywords, is_active } = req.body;
 
   const { data, error } = await supabase
-    .from("basic_app_knowledge")
+    .from("basic_knowledge")
     .update({
       role,
       doc_type,
@@ -431,7 +431,6 @@ app.put("/api/basic-app/:id", verifyApiKey, async (req, res) => {
     return res.status(500).json({ success: false, error: error.message });
   res.json({ success: true, data: data[0] });
 });
-
 /**
  * @swagger
  * /api/basic-app/{id}:
@@ -451,7 +450,7 @@ app.put("/api/basic-app/:id", verifyApiKey, async (req, res) => {
 app.delete("/api/basic-app/:id", verifyApiKey, async (req, res) => {
   const { id } = req.params;
   const { error } = await supabase
-    .from("basic_app_knowledge")
+    .from("basic_knowledge")
     .delete()
     .eq("id", id);
 
