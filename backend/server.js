@@ -18,10 +18,10 @@ const swaggerSpec = swaggerJsdoc({
   definition: {
     openapi: "3.0.0",
     info: {
-      title: "API Chatbot GIS (Web Portal) & Basic App - Alumada Artha Prima",
+      title: "API Chatbot - Alumada Artha Prima",
       version: "1.0.0",
       description:
-        "REST API Panduan SOP & FAQ Guard Information System (GIS) sekaligus Basic App untuk n8n AI Agent",
+        "REST API Panduan SOP & FAQ Guard Information System (GIS), Basic App (HR), TUK Website, serta Company Profile (Alumada, BSW, ISS, SKS) untuk n8n AI Agent",
     },
     components: {
       securitySchemes: {
@@ -457,6 +457,219 @@ app.delete("/api/basic-app/:id", verifyApiKey, async (req, res) => {
   if (error)
     return res.status(500).json({ success: false, error: error.message });
   res.json({ success: true, message: "Data Basic App berhasil dihapus" });
+});
+
+/**
+ * @swagger
+ * /api/company/search:
+ *   get:
+ *     summary: Cari FAQ Company Profile (Digunakan oleh n8n AI Agent Tool)
+ *     tags: [Company Knowledge]
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Kata kunci pertanyaan pengunjung (misal layanan, legalitas iso, cara kerja sama, rekrutmen)
+ *       - in: query
+ *         name: company
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: Filter kode perusahaan (alumada, bsw, iss, sks)
+ *     responses:
+ *       200:
+ *         description: Daftar FAQ Company Profile yang relevan (maksimal 2 blok)
+ */
+app.get("/api/company/search", verifyApiKey, async (req, res) => {
+  const q = (req.query.q || "").trim();
+  const company = (req.query.company || "").trim().toLowerCase() || null;
+
+  if (!q) return res.json({ found: false, data: [] });
+
+  const { data, error } = await supabase.rpc("search_company_knowledge", {
+    kata_kunci: q,
+    filter_company: company,
+  });
+
+  if (error)
+    return res.status(500).json({ found: false, error: error.message });
+
+  res.json({
+    found: data && data.length > 0,
+    data: data || [],
+  });
+});
+
+/**
+ * @swagger
+ * /api/company:
+ *   get:
+ *     summary: Ambil seluruh daftar FAQ Company Profile (Untuk Dashboard Admin)
+ *     tags: [Company Knowledge]
+ *     responses:
+ *       200:
+ *         description: Daftar semua dokumen FAQ Company Profile (Alumada, BSW, ISS, SKS, dan All)
+ */
+app.get("/api/company", verifyApiKey, async (req, res) => {
+  const { data, error } = await supabase
+    .from("company_knowledge")
+    .select("*")
+    .order("id", { ascending: true });
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.json({ success: true, data });
+});
+
+/**
+ * @swagger
+ * /api/company:
+ *   post:
+ *     summary: Tambah data FAQ Company Profile baru
+ *     tags: [Company Knowledge]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title, content, keywords]
+ *             properties:
+ *               company:
+ *                 type: string
+ *                 example: bsw
+ *                 description: Kode perusahaan (all, alumada, bsw, iss, sks)
+ *               doc_type:
+ *                 type: string
+ *                 example: FAQ
+ *               title:
+ *                 type: string
+ *                 example: Apa saja layanan sertifikasi di BSW?
+ *               content:
+ *                 type: string
+ *                 example: PT Bhara Satya Waspada menyediakan layanan Uji Kompetensi Sertifikasi BNSP untuk tenaga pengamanan.
+ *               keywords:
+ *                 type: string
+ *                 example: sertifikasi bnsp uji kompetensi bsw
+ *     responses:
+ *       201:
+ *         description: Data Company Profile berhasil ditambahkan
+ */
+app.post("/api/company", verifyApiKey, async (req, res) => {
+  const { company, doc_type, title, content, keywords } = req.body;
+  if (!title || !content) {
+    return res
+      .status(400)
+      .json({ success: false, message: "title dan content wajib diisi" });
+  }
+
+  const { data, error } = await supabase
+    .from("company_knowledge")
+    .insert([
+      {
+        company: (company || "all").toLowerCase(),
+        doc_type: doc_type || "FAQ",
+        title,
+        content,
+        keywords: keywords || "",
+      },
+    ])
+    .select();
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.status(201).json({ success: true, data: data[0] });
+});
+
+/**
+ * @swagger
+ * /api/company/{id}:
+ *   put:
+ *     summary: Ubah data FAQ Company Profile berdasarkan ID
+ *     tags: [Company Knowledge]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               company:
+ *                 type: string
+ *                 example: iss
+ *               doc_type:
+ *                 type: string
+ *                 example: FAQ
+ *               title:
+ *                 type: string
+ *               content:
+ *                 type: string
+ *               keywords:
+ *                 type: string
+ *               is_active:
+ *                 type: boolean
+ *                 example: true
+ *     responses:
+ *       200:
+ *         description: Data Company Profile berhasil diperbarui
+ */
+app.put("/api/company/:id", verifyApiKey, async (req, res) => {
+  const { id } = req.params;
+  const { company, doc_type, title, content, keywords, is_active } = req.body;
+
+  const { data, error } = await supabase
+    .from("company_knowledge")
+    .update({
+      company: company ? company.toLowerCase() : undefined,
+      doc_type,
+      title,
+      content,
+      keywords,
+      is_active,
+      updated_at: new Date(),
+    })
+    .eq("id", id)
+    .select();
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.json({ success: true, data: data[0] });
+});
+
+/**
+ * @swagger
+ * /api/company/{id}:
+ *   delete:
+ *     summary: Hapus data FAQ Company Profile berdasarkan ID
+ *     tags: [Company Knowledge]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Data Company Profile berhasil dihapus
+ */
+app.delete("/api/company/:id", verifyApiKey, async (req, res) => {
+  const { id } = req.params;
+  const { error } = await supabase
+    .from("company_knowledge")
+    .delete()
+    .eq("id", id);
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.json({ success: true, message: "Data Company Profile berhasil dihapus" });
 });
 
 const PORT = process.env.PORT || 4000;
