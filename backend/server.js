@@ -53,6 +53,7 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
+/* GIS KNOWLEDGE BASE */
 /**
  * @swagger
  * /api/gis/search:
@@ -254,6 +255,7 @@ app.delete("/api/gis/:id", verifyApiKey, async (req, res) => {
   res.json({ success: true, message: "Data GIS berhasil dihapus" });
 });
 
+/* BASIC KNOWLEDGE BASE */
 /**
  * @swagger
  * /api/basic-app/search:
@@ -459,6 +461,7 @@ app.delete("/api/basic-app/:id", verifyApiKey, async (req, res) => {
   res.json({ success: true, message: "Data Basic App berhasil dihapus" });
 });
 
+/* COMPANY PROFILE KNOWLEDGE BASE */
 /**
  * @swagger
  * /api/company/search:
@@ -670,6 +673,210 @@ app.delete("/api/company/:id", verifyApiKey, async (req, res) => {
   if (error)
     return res.status(500).json({ success: false, error: error.message });
   res.json({ success: true, message: "Data Company Profile berhasil dihapus" });
+});
+
+/* LSP KNOWLEDGE BASE */
+/**
+ * @swagger
+ * /api/lsp/search:
+ *   get:
+ *     summary: Cari Konsep, SOP & FAQ Sistem LSP / TUK (Digunakan oleh n8n AI Agent Tool)
+ *     tags: [LSP Knowledge]
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Kata kunci pertanyaan/panduan LSP (misal login, tuk, profil asesor, apl01)
+ *       - in: query
+ *         name: role
+ *         required: false
+ *         schema:
+ *           type: string
+ *         description: Filter role opsional (Admin, Asesi, Asesor, Validator, Manager Sertifikasi, Semua)
+ *     responses:
+ *       200:
+ *         description: Daftar panduan LSP yang relevan (maksimal 2 blok)
+ */
+app.get("/api/lsp/search", verifyApiKey, async (req, res) => {
+  const q = (req.query.q || "").trim();
+  const role = (req.query.role || "").trim() || null;
+
+  if (!q) return res.json({ found: false, data: [] });
+
+  const { data, error } = await supabase.rpc("search_lsp_knowledge", {
+    kata_kunci: q,
+    filter_role: role,
+  });
+
+  if (error)
+    return res.status(500).json({ found: false, error: error.message });
+
+  res.json({
+    found: data && data.length > 0,
+    data: data || [],
+  });
+});
+
+/**
+ * @swagger
+ * /api/lsp:
+ *   get:
+ *     summary: Ambil seluruh daftar Konsep, SOP & FAQ LSP (Untuk Dashboard Admin)
+ *     tags: [LSP Knowledge]
+ *     responses:
+ *       200:
+ *         description: Daftar semua dokumen panduan dan FAQ LSP
+ */
+app.get("/api/lsp", verifyApiKey, async (req, res) => {
+  const { data, error } = await supabase
+    .from("lsp_knowledge")
+    .select("*")
+    .order("id", { ascending: true });
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.json({ success: true, data });
+});
+
+/**
+ * @swagger
+ * /api/lsp:
+ *   post:
+ *     summary: Tambah Konsep, SOP, atau FAQ LSP baru
+ *     tags: [LSP Knowledge]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title, content, keywords]
+ *             properties:
+ *               role:
+ *                 type: string
+ *                 example: Admin
+ *               doc_type:
+ *                 type: string
+ *                 example: SOP
+ *               title:
+ *                 type: string
+ *               content:
+ *                 type: string
+ *               keywords:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: Data LSP berhasil ditambahkan
+ */
+app.post("/api/lsp", verifyApiKey, async (req, res) => {
+  const { role, doc_type, title, content, keywords } = req.body;
+  if (!title || !content) {
+    return res
+      .status(400)
+      .json({ success: false, message: "title dan content wajib diisi" });
+  }
+
+  const { data, error } = await supabase
+    .from("lsp_knowledge")
+    .insert([
+      {
+        role: role || "Semua",
+        doc_type: doc_type || "SOP",
+        title,
+        content,
+        keywords: keywords || "",
+      },
+    ])
+    .select();
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.status(201).json({ success: true, data: data[0] });
+});
+
+/**
+ * @swagger
+ * /api/lsp/{id}:
+ *   put:
+ *     summary: Ubah data Panduan/FAQ LSP berdasarkan ID
+ *     tags: [LSP Knowledge]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               role:
+ *                 type: string
+ *               doc_type:
+ *                 type: string
+ *               title:
+ *                 type: string
+ *               content:
+ *                 type: string
+ *               keywords:
+ *                 type: string
+ *               is_active:
+ *                 type: boolean
+ *     responses:
+ *       200:
+ *         description: Data LSP berhasil diperbarui
+ */
+app.put("/api/lsp/:id", verifyApiKey, async (req, res) => {
+  const { id } = req.params;
+  const { role, doc_type, title, content, keywords, is_active } = req.body;
+
+  const { data, error } = await supabase
+    .from("lsp_knowledge")
+    .update({
+      role,
+      doc_type,
+      title,
+      content,
+      keywords,
+      is_active,
+      updated_at: new Date(),
+    })
+    .eq("id", id)
+    .select();
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.json({ success: true, data: data[0] });
+});
+
+/**
+ * @swagger
+ * /api/lsp/{id}:
+ *   delete:
+ *     summary: Hapus data Panduan/FAQ LSP berdasarkan ID
+ *     tags: [LSP Knowledge]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Data LSP berhasil dihapus
+ */
+app.delete("/api/lsp/:id", verifyApiKey, async (req, res) => {
+  const { id } = req.params;
+  const { error } = await supabase.from("lsp_knowledge").delete().eq("id", id);
+
+  if (error)
+    return res.status(500).json({ success: false, error: error.message });
+  res.json({ success: true, message: "Data LSP berhasil dihapus" });
 });
 
 const PORT = process.env.PORT || 4000;
