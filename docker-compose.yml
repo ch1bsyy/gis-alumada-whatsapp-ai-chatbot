@@ -54,7 +54,7 @@ services:
       - WAHA_DASHBOARD_USERNAME=\${WAHA_DASHBOARD_USERNAME}
       - WAHA_DASHBOARD_PASSWORD=\${WAHA_DASHBOARD_PASSWORD}
       - WHATSAPP_HOOK_URL=http://n8n:5678/webhook/whatsapp
-      - WHATSAPP_HOOK_EVENTS=message
+      - WHATSAPP_HOOK_EVENTS=message.any
       - TZ=Asia/Jakarta
     volumes:
       - ./waha-sessions:/app/.sessions
@@ -70,7 +70,7 @@ services:
     build: ./backend
     restart: unless-stopped
     env_file:
-      - .env
+      - ./backend/.env
     logging:
       driver: "json-file"
       options:
