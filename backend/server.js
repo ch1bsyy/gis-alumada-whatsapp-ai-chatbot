@@ -34,7 +34,7 @@ const swaggerSpec = swaggerJsdoc({
     },
     security: [{ ApiKeyAuth: [] }],
   },
-  apis: ["./server.js"],
+  apis: ["./server.js", "./routes/*.js"],
 });
 
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
@@ -48,6 +48,10 @@ const verifyApiKey = (req, res, next) => {
   }
   next();
 };
+
+// Chats API
+const chatRoutes = require("./routes/chats")(supabase);
+app.use("/api/chats", chatRoutes);
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
