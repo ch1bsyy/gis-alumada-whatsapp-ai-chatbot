@@ -1,5 +1,6 @@
 .env
 backend/.env
+Caddyfile
 
 # Authentication WA Session and Volume Local Data
 waha-sessions/
