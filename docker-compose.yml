@@ -23,16 +23,18 @@ services:
     image: docker.n8n.io/n8nio/n8n:latest
     restart: unless-stopped
     environment:
-      - N8N_HOST=\${N8N_HOST}
+      - N8N_HOST=${N8N_HOST}
       - N8N_PORT=5678
       - N8N_PROTOCOL=https
-      - WEBHOOK_URL=https://\${N8N_HOST}/
+      - WEBHOOK_URL=https://${N8N_HOST}/
       - GENERIC_TIMEZONE=Asia/Jakarta
       - TZ=Asia/Jakarta
       - N8N_RUNNERS_ENABLED=true
       - EXECUTIONS_DATA_PRUNE=true
       - EXECUTIONS_DATA_MAX_AGE=168
       - NODE_OPTIONS=--max-old-space-size=1536
+      - N8N_COMMUNITY_PACKAGES_ENABLED=true
+      - N8N_UNVERIFIED_PACKAGES_ENABLED=true
     volumes:
       - n8n_data:/home/node/.n8n
     logging:
@@ -50,9 +52,9 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       - WHATSAPP_DEFAULT_ENGINE=NOWEB
-      - WAHA_API_KEY=\${WAHA_API_KEY}
-      - WAHA_DASHBOARD_USERNAME=\${WAHA_DASHBOARD_USERNAME}
-      - WAHA_DASHBOARD_PASSWORD=\${WAHA_DASHBOARD_PASSWORD}
+      - WAHA_API_KEY=${WAHA_API_KEY}
+      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME}
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD}
       - WHATSAPP_HOOK_URL=http://n8n:5678/webhook/whatsapp
       - WHATSAPP_HOOK_EVENTS=message.any
       - TZ=Asia/Jakarta
