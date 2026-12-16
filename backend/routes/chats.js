@@ -26,7 +26,8 @@ module.exports = (supabase) => {
   function extractCoreWaId(waMessageId) {
     if (!waMessageId) return "";
     const parts = String(waMessageId).split("_");
-    return parts[parts.length - 1] || "";
+    const longToken = parts.find((p) => /^[A-Z0-9]{14,}$/i.test(p));
+    return longToken || "";
   }
 
   // Change LID to phone number
@@ -206,7 +207,7 @@ module.exports = (supabase) => {
       if (fromMe === true || fromMe === "true") {
         const coreId = extractCoreWaId(waMessageId);
 
-        if (coreId & (coreId.length >= 10)) {
+        if (coreId) {
           const { data: byId } = await supabase
             .from("chat_messages")
             .select("id")
@@ -220,16 +221,14 @@ module.exports = (supabase) => {
           }
         }
 
-        // Check by content Text
-        const sixtySecsAgo = new Date(Date.now() - 60000).toISOString();
+        // Check last bot chat message
         const { data: recentBotMsgs } = await supabase
           .from("chat_messages")
           .select("id, content, wa_message_id")
           .eq("chat_id", chatId)
           .eq("sender_type", "bot")
-          .gte("created_at", sixtySecsAgo)
           .order("created_at", { ascending: false })
-          .limit(5);
+          .limit(15);
 
         const normalizedIncoming = normalizeForEchoCheck(cleanMsg);
         const matchedEcho = (recentBotMsgs || []).find(
