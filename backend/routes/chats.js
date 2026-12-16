@@ -15,6 +15,20 @@ module.exports = (supabase) => {
   const WAHA_API_KEY = process.env.WAHA_API_KEY || "";
   const DEFAULT_WAHA_SESSION = process.env.WAHA_SESSION || "default";
 
+  // Detect echo bot
+  function normalizeForEchoCheck(str) {
+    return String(str || "")
+      .replace(/[*#_`~\-•·–\s]+/g, "")
+      .toLowerCase();
+  }
+
+  // Extract Core ID WhatsApp
+  function extractCoreWaId(waMessageId) {
+    if (!waMessageId) return "";
+    const parts = String(waMessageId).split("_");
+    return parts[parts.length - 1] || "";
+  }
+
   // Change LID to phone number
   async function resolvePhoneNumberFromWaha(
     chatId,
@@ -96,37 +110,25 @@ module.exports = (supabase) => {
    *             properties:
    *               chatId:
    *                 type: string
-   *                 example: 149283746501928@lid
    *               wahaSession:
    *                 type: string
-   *                 example: default
    *               senderPn:
    *                 type: string
-   *                 nullable: true
-   *                 example: 6281234567890@c.us
    *               channel:
    *                 type: string
    *                 enum: [whatsapp, web]
-   *                 example: whatsapp
    *               source:
    *                 type: string
-   *                 example: WhatsApp
    *               company:
    *                 type: string
-   *                 example: alumada
    *               role:
    *                 type: string
-   *                 example: ""
    *               message:
    *                 type: string
-   *                 example: Halo, mau tanya layanan pengamanan BSW
    *               fromMe:
    *                 type: boolean
-   *                 example: false
    *               waMessageId:
    *                 type: string
-   *                 nullable: true
-   *                 example: false_149283746501928@lid_3EB0123456789
    *     responses:
    *       200:
    *         description: Keputusan routing untuk n8n (proceed_bot, ignore, limit_reached, atau resolve_by_admin)
@@ -202,11 +204,15 @@ module.exports = (supabase) => {
 
       // BRANCH A: MESSAGE FROM ADMIN (fromMe === true)
       if (fromMe === true || fromMe === "true") {
-        if (waMessageId) {
+        const coreId = extractCoreWaId(waMessageId);
+
+        if (coreId & (coreId.length >= 10)) {
           const { data: byId } = await supabase
             .from("chat_messages")
             .select("id")
-            .eq("wa_message_id", waMessageId)
+            .eq("sender_type", "bot")
+            .ilike("wa_message_id", `%${coreId}`)
+            .limit(1)
             .maybeSingle();
 
           if (byId) {
@@ -214,18 +220,20 @@ module.exports = (supabase) => {
           }
         }
 
-        const twentySecsAgo = new Date(Date.now() - 20000).toISOString();
+        // Check by content Text
+        const sixtySecsAgo = new Date(Date.now() - 60000).toISOString();
         const { data: recentBotMsgs } = await supabase
           .from("chat_messages")
           .select("id, content, wa_message_id")
           .eq("chat_id", chatId)
           .eq("sender_type", "bot")
-          .gte("created_at", twentySecsAgo)
+          .gte("created_at", sixtySecsAgo)
           .order("created_at", { ascending: false })
-          .limit(3);
+          .limit(5);
 
+        const normalizedIncoming = normalizeForEchoCheck(cleanMsg);
         const matchedEcho = (recentBotMsgs || []).find(
-          (m) => m.content.trim() === cleanMsg,
+          (m) => normalizeForEchoCheck(m.content) === normalizedIncoming,
         );
 
         if (matchedEcho) {
@@ -238,8 +246,11 @@ module.exports = (supabase) => {
           return res.json({ action: "ignore", reason: "bot_echo_by_content" });
         }
 
-        // Instruction #selesai
+        // Instruction #selesai from Admin
         if (cleanMsg.toLowerCase() === "#selesai") {
+          const closingText =
+            "Sesi bantuan dengan Admin telah selesai. Silakan ketik pertanyaan kembali jika membutuhkan bantuan asisten virtual kami.";
+
           await supabase
             .from("chat_sessions")
             .update({
@@ -250,17 +261,23 @@ module.exports = (supabase) => {
             })
             .eq("chat_id", chatId);
 
-          await supabase.from("chat_messages").insert({
-            chat_id: chatId,
-            sender_type: "admin",
-            content: "[Admin menutup sesi manual via #selesai]",
-            wa_message_id: waMessageId,
-          });
+          await supabase.from("chat_messages").insert([
+            {
+              chat_id: chatId,
+              sender_type: "admin",
+              content: "[Admin menutup sesi manual via #selesai]",
+              wa_message_id: waMessageId,
+            },
+            {
+              chat_id: chatId,
+              sender_type: "bot",
+              content: closingText,
+            },
+          ]);
 
           return res.json({
             action: "resolve_by_admin",
-            closingText:
-              "Sesi bantuan dengan Admin telah selesai. Silakan ketik pertanyaan kembali jika membutuhkan bantuan asisten virtual kami.",
+            closingText,
           });
         }
 
@@ -341,6 +358,7 @@ module.exports = (supabase) => {
           source: source || session.source,
           company: company || session.company,
           role: updatedRole,
+          message: cleanMsg,
           ai_reply_count: session.ai_reply_count,
         },
       });
@@ -368,13 +386,10 @@ module.exports = (supabase) => {
    *             properties:
    *               chatId:
    *                 type: string
-   *                 example: 149283746501928@lid
    *               aiOutput:
    *                 type: string
-   *                 example: Baik kak, pesan sudah diteruskan ke tim terkait. [ESKALASI_ADMIN]
    *               userQuestion:
    *                 type: string
-   *                 example: Cek status sertifikat BNSP atas nama Budi
    *     responses:
    *       200:
    *         description: Teks bersih siap kirim beserta status eskalasi
@@ -455,10 +470,8 @@ module.exports = (supabase) => {
    *             properties:
    *               messageDbId:
    *                 type: integer
-   *                 example: 15
    *               waMessageId:
    *                 type: string
-   *                 example: true_149283746501928@lid_3EB0987654321
    *     responses:
    *       200:
    *         description: ID pesan WA berhasil ditautkan
@@ -529,7 +542,6 @@ module.exports = (supabase) => {
    *         required: true
    *         schema:
    *           type: string
-   *         example: 149283746501928@lid
    *     responses:
    *       200:
    *         description: Daftar pesan (user, bot, admin) berurutan dari awal
@@ -562,7 +574,6 @@ module.exports = (supabase) => {
    *         required: true
    *         schema:
    *           type: string
-   *         example: 149283746501928@lid
    *     responses:
    *       200:
    *         description: Status sesi berhasil dikembalikan ke bot
